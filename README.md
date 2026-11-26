@@ -21,8 +21,7 @@ all cycle sets included, ready to load into Ableton or any other DAW.
    `BANKxx_PATTyy.json` sidecar. The file is written as soon as that pattern
    finishes, so the session folder fills up during the take.
 6. Copies the source project backup into the session folder and writes
-   `plan.json`, `raw.jsonl`, `progress.json`, and `README.txt`; `session.json`
-   is written after the last pattern.
+   `plan.json`, `raw.jsonl`, `progress.json`, and `README.txt`.
 7. Rebuilds the per-pattern MIDI files from `raw.jsonl` + `progress.json` after
    an interrupted session, or to regenerate them:
    `t1archiver convert archives/2026-01-01_00-00-00`.
@@ -96,17 +95,15 @@ All files live in one session folder, with no subdirectories.
 - `project.zip` — a copy of the source Project backup for restore and
   traceability. It is not needed for playback. Written at the end of the take
   (or by `convert`).
-- `session.json` — plan, recorded segments, BPM, cycles, lengths, channels,
-  counters, and the `pattern_files` list. Written after the last pattern.
-- `plan.json` — the exact plan used for this session.
+- `plan.json` — the input plan used for this session.
 - `raw.jsonl` — raw MIDI events; the source for `convert`. Updated live.
 - `progress.json` — recorded segments; updated after every pattern.
 - `README.txt` — short archive notes.
 
 There is no combined MIDI file. Each pattern is a separate file. During the
-session, `.mid` files appear one by one; `session.json` and the native backup
-copy appear at the end. If the session is interrupted, `t1archiver convert`
-rebuilds the `.mid` files from `raw.jsonl` + `progress.json`.
+session, `.mid` files appear one by one; the native backup copy appears at the
+end. If the session is interrupted, `t1archiver convert` rebuilds the `.mid`
+files from `raw.jsonl` + `progress.json`.
 
 ## How the length is calculated
 

@@ -347,14 +347,13 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
         'pattern_files': [str(p) for p in pattern_files],
         'events': len(events),
     }
-    _save_json(out / 'session.json', session)
     readme = (
         "Torso T-1 session archive\n"
         f"project: {plan.project}\n"
         f"sets: {plan.sets}\n"
         "MIDI: BANKxx_PATTyy.mid (one per pattern, same folder)\n"
         f"native project: {source_dest.name if source_dest else 'not copied'}\n"
-        "metadata: session.json\nraw: raw.jsonl\n"
+        "plan: plan.json\nprogress: progress.json\nraw: raw.jsonl\n"
     )
     (out / 'README.txt').write_text(readme, encoding='utf-8')
     return session
@@ -405,5 +404,4 @@ def convert_session(outdir: str | os.PathLike) -> dict[str, Any]:
         'pattern_files': [str(p) for p in pattern_files],
         'events': len(events),
     }
-    _save_json(out / 'session.json', session)
     return session

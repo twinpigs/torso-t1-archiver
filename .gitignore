@@ -19,7 +19,6 @@ test_flat/
 .scratch/
 stage1.*
 plan.json
-session.json
 progress.json
 raw.jsonl
 BANK*_PATT*.json

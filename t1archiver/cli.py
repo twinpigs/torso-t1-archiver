@@ -62,9 +62,9 @@ def main(argv=None) -> int:
         from .session import run_session
         session = run_session(plan, outdir, port_name=args.port, force=args.force)
         if not args.quiet:
-            print(f"\npattern files: {len(session['pattern_files'])}")
+            print(f"pattern files: {len(session['pattern_files'])}")
             print(f"native project: {session['source_project']}")
-            print(f"metadata: {outdir / 'session.json'}")
+            print(f"progress: {outdir / 'progress.json'}")
             print(f"total: {session['total_seconds']/60:.1f} min")
         return 0
 
