@@ -134,6 +134,19 @@ def _abs_to_delta(track: MidiTrack, abs_events: list[tuple[int, int, Any]]) -> N
         track.append(msg)
 
 
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 20, delay: float = 0.1) -> None:
+    last: Exception | None = None
+    for _ in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as e:
+            last = e
+            time.sleep(delay)
+    if last is not None:
+        raise last
+
+
 def build_pattern_smf(seg: dict[str, Any], events: list[tuple[float, int, int, int]], out_path: Path) -> dict[str, Any]:
     """One Type-1 SMF for one recorded pattern segment, starting at tick 0.
 
@@ -150,6 +163,9 @@ def build_pattern_smf(seg: dict[str, Any], events: list[tuple[float, int, int, i
 
     by_ch: dict[int, list[tuple[int, int, Message]]] = defaultdict(list)
     active: dict[tuple[int, int], int] = {}
+    channels: set[int] = set()
+    notes = 0
+    cc = 0
     for t, st, d1, d2 in events:
         if t < start_t or t >= end_t:
             continue
@@ -158,12 +174,22 @@ def build_pattern_smf(seg: dict[str, Any], events: list[tuple[float, int, int, i
             continue
         tick = int(round((t - start_t) * bpm / 60.0 * TPB))
         tick = max(0, min(total_tick, tick))
-        by_ch[msg.channel].append((tick, _priority(msg), msg))
         key = (msg.channel, getattr(msg, 'note', -1))
         if msg.type == 'note_on' and msg.velocity > 0:
+            by_ch[msg.channel].append((tick, _priority(msg), msg))
             active[key] = tick
+            channels.add(msg.channel + 1)
+            notes += 1
         elif msg.type in ('note_off', 'note_on'):
-            active.pop(key, None)
+            if key in active:
+                del active[key]
+                by_ch[msg.channel].append((tick, _priority(msg), msg))
+            # note-offs for notes started before this segment are ignored
+        else:
+            by_ch[msg.channel].append((tick, _priority(msg), msg))
+            channels.add(msg.channel + 1)
+            if msg.type == 'control_change':
+                cc += 1
     for (ch, note), _tick in active.items():
         by_ch[ch].append((total_tick, 0, Message(
             'note_off', channel=ch, note=note, velocity=0, time=0)))
@@ -191,8 +217,26 @@ def build_pattern_smf(seg: dict[str, Any], events: list[tuple[float, int, int, i
         tr.append(MetaMessage('track_name', name=f'ch{ch+1:02d}', time=0))
         _abs_to_delta(tr, by_ch[ch])
         tr.append(MetaMessage('end_of_track', time=0))
-    mf.save(out_path)
-    return {'tick': total_tick, 'seconds': bars * 4 * 60.0 / bpm}
+    tmp = out_path.with_name(out_path.name + '.tmp')
+    last: Exception | None = None
+    for _ in range(5):
+        try:
+            mf.save(tmp)
+            break
+        except PermissionError as e:
+            last = e
+            time.sleep(0.2)
+    else:
+        if last is not None:
+            raise last
+    _replace_with_retry(tmp, out_path)
+    return {
+        'tick': total_tick,
+        'seconds': bars * 4 * 60.0 / bpm,
+        'channels': sorted(channels),
+        'notes': notes,
+        'cc': cc,
+    }
 
 
 def write_pattern_files(out: Path, segments: list[dict[str, Any]], events: list[tuple[float, int, int, int]]) -> list[Path]:
@@ -200,12 +244,13 @@ def write_pattern_files(out: Path, segments: list[dict[str, Any]], events: list[
     for seg in segments:
         base = f"BANK{seg['bank']:02d}_PATT{seg['pattern']:02d}"
         midi = out / f"{base}.mid"
-        build_pattern_smf(seg, events, midi)
+        res = build_pattern_smf(seg, events, midi)
         meta = {
             'bank': seg['bank'], 'pattern': seg['pattern'], 'bpm': seg['bpm'],
             'bars': seg['bars'], 'sets': seg['sets'], 'cycle_set_bars': seg['cycle_set_bars'],
             'max_cycles': seg.get('max_cycles'), 'max_loop_bars': seg.get('max_loop_bars'),
-            'channels': seg.get('channels', []), 'pulses': seg.get('pulses'),
+            'channels': res['channels'], 'notes': res['notes'], 'cc': res['cc'],
+            'pulses': seg.get('pulses'),
             'pc': seg.get('pc'), 'pc_channel': seg.get('pc_channel'),
             'midi': midi.name,
         }
@@ -217,7 +262,7 @@ def write_pattern_files(out: Path, segments: list[dict[str, Any]], events: list[
 def _save_json(path: Path, data: dict[str, Any]) -> None:
     tmp = path.with_suffix(path.suffix + '.tmp')
     tmp.write_text(json.dumps(data, indent=2), encoding='utf-8')
-    os.replace(tmp, path)
+    _replace_with_retry(tmp, path)
 
 
 def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = 'T-1', force: bool = False) -> dict[str, Any]:
