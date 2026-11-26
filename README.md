@@ -142,20 +142,25 @@ Examples:
 ## Limitations
 
 - This is a performance capture, not a parameter dump. Probability, voicing,
-  harmony, style, and random modulation are preserved as performed, not as
-  T-1 settings.
-- MIDI channel is not the same as a T-1 track. Several tracks may share a
-  channel, and one track may be routed to several channels. Use the native
+  harmony, style, and random modulation are captured as performed; they cannot
+  be reconstructed as T-1 settings. Repeated passes may differ.
+- MIDI channel is not the same as a T-1 track. Several tracks can share a
+  channel, and one track can be routed to several channels. Use the native
   backup for routing information.
-- CV and Gate outputs are not captured in MIDI.
-- MIDI contains no audio. Use a DAW or soft synth to listen; audio previews are
-  not generated.
-- 4/4 is assumed. Program Change input changes the pattern immediately; the
-  host sends it one clock tick before the segment boundary (verified on
-  firmware 2.1.5). A non-standard Quantize setting may shift the change away
-  from that boundary; markers and notes show it.
-- The source `project.zip` is included for restoring to the T-1. Playing the
-  per-pattern MIDI files does not require the T-1.
+- CV and Gate outputs are not captured.
+- Muted tracks are not captured; unmute them before recording.
+- A non-default Quantize setting can shift Program Change boundaries away from
+  the planned segment boundary. Markers and notes show what actually happened.
+- The plan is built from the saved Project. Unsaved channel, length, or cycle
+  edits on the device may not match the plan; save the banks before recording.
+
+## Assumptions
+
+- 4/4 time; a bar is four beats.
+- Program Change selects a pattern immediately. The plan schedules changes at
+  segment boundaries (verified on firmware 2.1.5).
+- The T-1 is configured as a MIDI follower: USB In clock, start/stop, and
+  Program Change on; USB Out clock and start/stop off; Ableton Link off.
 
 ## Disclaimer
 
