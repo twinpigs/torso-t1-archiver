@@ -14,8 +14,7 @@ dist/
 *.t1
 *.t1-backup
 archives/
-test_run*/
-test_flat/
+test_*/
 .scratch/
 stage1.*
 plan.json
