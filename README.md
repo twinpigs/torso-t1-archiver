@@ -1,122 +1,148 @@
 # t1archiver
 
-Архиватор исполнений Torso T-1: официальный Project backup → отдельный MIDI-файл
-на каждый паттерн, со своим темпом и каналами. Без ручного обхода банков.
+Unofficial per-pattern MIDI archiver for the **Torso T-1**. It reads an official
+T-1 Config Project backup (`project.zip`) and turns each pattern into its own
+MIDI file, with that pattern's own tempo and MIDI channels.
 
-## Что делает
+The result is a folder of flat `BANKxx_PATTyy.mid` files: one file per pattern,
+all cycle sets included, ready to load into Ableton or any other DAW.
 
-1. Читает `project.zip` из T-1 Config (Project → Save).
-2. Строит план: все непустые паттерны, их cycles, длины петель и BPM банков.
-3. Считает, сколько тактов играть, чтобы каждый набор cycles проиграл `--sets` раз.
-4. Сам гонит T-1 как follower: host-master clock, Program Change на границах,
-   Start/Stop.
-5. Пишет отдельный `BANKxx_PATTyy.mid` на каждый паттерн — Type 1,
-   все `--sets` полных наборов циклов, свой темп и свои MIDI-каналы.
-   Плюс `session.json`, `raw.jsonl`, `progress.json`; исходный `project.zip`
-   копируется в папку сессии.
-6. При сбое сессию можно пересобрать из raw-лога: `t1archiver convert <dir>`.
+## What it does
 
-Запись идёт непрерывно; на паттерны она режется только при экспорте,
-Torso между паттернами не перезапускается.
+1. Reads `project.zip` from T-1 Config (Project → Save).
+2. Builds a cycle-aware plan: every non-empty pattern, its cycles, track loop
+   lengths, and bank BPM.
+3. Computes how many bars to play so that every full cycle set runs `--sets`
+   times.
+4. Drives the T-1 as a follower: host-master MIDI clock, Program Change at
+   segment boundaries, Start/Stop.
+5. Writes one `BANKxx_PATTyy.mid` per pattern — Type 1, 96 PPQN, all `--sets`
+   full cycle sets, own tempo, own MIDI channels — plus a small
+   `BANKxx_PATTyy.json` sidecar.
+6. Copies the source project backup into the session folder and writes
+   `session.json`, `plan.json`, `raw.jsonl`, `progress.json`, and `README.txt`.
+7. Rebuilds the per-pattern MIDI files from the raw log after an interrupted
+   session: `t1archiver convert <dir>`.
 
-## Требования
+Recording is continuous. Patterns are exported after the take; the T-1 is not
+restarted between patterns.
+
+## Requirements
 
 - Windows 10/11, Python 3.10+.
-- `mido` (только для SMF; realtime MIDI идёт через Windows `winmm`, без rtmidi).
-- Torso T-1 по USB.
-- Файл по умолчанию — `project.zip` в текущей папке; путь можно передать
-  аргументом.
-- T-1 Config нужен только чтобы сделать Project Save; во время записи его закрыть.
-- Project Save также фиксирует `Settings.json`. Если менял MIDI-настройки после
-  сохранения — сделай новый Project Save, иначе `doctor`/`run` увидят старые настройки.
+- [`mido`](https://mido.readthedocs.io/) for Standard MIDI File writing.
+  Realtime MIDI uses Windows `winmm` through `ctypes`; no `python-rtmidi`.
+- Torso T-1 connected over USB.
+- The default project path is `project.zip` in the current directory. Pass an
+  explicit path to override it.
+- T-1 Config is needed only to create the Project backup. Close it during
+  recording.
+- The Project backup also contains `Settings.json`. If MIDI settings were
+  changed after saving, make a new Project backup; otherwise `doctor`/`run` see
+  the old settings.
 
 ```bash
 python -m pip install -e .
 ```
 
-## Настройки T-1 (host-master)
+## T-1 settings (host-master)
 
-В T-1 Config → MIDI I/O:
+In T-1 Config → MIDI I/O:
 
-```
-USB In:  Notes On, Clock On, Start/stop On, Prg. Change On
-USB Out: Notes On, Clock Off, Start/stop Off, Prg. Change On
-Link:    off, Start/Stop Sync off
-```
+| Port | Notes | Clock | Start/stop | Prg. Change |
+|---|---|---|---|---|
+| MIDI USB In | On | **On** | **On** | **On** |
+| MIDI USB Out | On | **Off** | **Off** | On |
 
-`autosave` можно оставить включённым; на запись это не влияет.
+Disable Ableton Link and Link Start/Stop sync for a deterministic session.
+`autosave` may stay enabled; it does not affect the recording.
 
-## Использование
+## Usage
 
 ```bash
-# проверить порт, настройки и план, ничего не отправляя
+# check port, settings, and plan without sending MIDI
 t1archiver doctor project.zip --sets 12
 
-# посмотреть план и оценку времени
+# inspect the plan and time estimate
 t1archiver plan project.zip --sets 12
 
-# записать полную сессию (~58 минут для текущего проекта)
+# record the full session (~58 minutes for the current project)
 t1archiver run project.zip --sets 12
 
-# короткий тест: первые 2 паттерна, по одному набору cycles
+# short test: first 2 patterns, one cycle set each
 t1archiver run project.zip --sets 1 --limit 2 --out test_run
 
-# пересобрать MIDI, если сессия прервалась
-t1archiver convert archives/2026-11-26_12sets
+# rebuild per-pattern MIDI files after an interrupted session
+t1archiver convert archives/<session>
 ```
 
-Если `project` не указан, берётся `project.zip` из текущей папки.
-Порт ищется по подстроке `T-1`; можно задать `--port`.
+If `project` is omitted, `project.zip` in the current directory is used. The
+MIDI port is found by the substring `T-1`; use `--port` to override. Other
+useful flags: `--out`, `--limit`, `--include-empty`, `--force`.
 
-## Что внутри сессии
+## Output
 
-Все файлы лежат в одной папке сессии, без подпапок.
+All files live in one session folder, with no subdirectories.
 
-- `BANKxx_PATTyy.mid` — **главный результат**: один паттерн, `--sets` полных
-  наборов циклов (12 по умолчанию), свой темп, свои каналы. Внутри маркеры
-  `set NN/12`, чтобы найти каждый прогон.
-- `BANKxx_PATTyy.json` — bank, pattern, bpm, bars, sets, channels.
-- `project.zip` — копия исходного Project backup для restore/трассировки.
-  Для прослушивания не нужна.
-- `session.json` — план, сегменты, BPM, cycles, длины, каналы, счётчики,
-  список `pattern_files`.
-- `raw.jsonl` — сырые MIDI-события; источник для `convert`.
-- `progress.json` — записанные сегменты; обновляется после каждого паттерна.
+- `BANKxx_PATTyy.mid` — **the main result**: one pattern, `--sets` full cycle
+  sets (12 by default), its own tempo, its own MIDI channels. The file contains
+  `set NN/12` markers so each pass can be found.
+- `BANKxx_PATTyy.json` — bank, pattern, BPM, bars, sets, channels, cycle
+  metadata.
+- `project.zip` — a copy of the source Project backup for restore and
+  traceability. It is not needed for playback.
+- `session.json` — plan, recorded segments, BPM, cycles, lengths, channels,
+  counters, and the `pattern_files` list.
+- `plan.json` — the exact plan used for this session.
+- `raw.jsonl` — raw MIDI events; the source for `convert`.
+- `progress.json` — recorded segments; updated after every pattern.
+- `README.txt` — short archive notes.
 
-## Как считается объём
+There is no combined MIDI file. Each pattern is a separate file.
 
-Файлы банков в Project zip нумеруются с нуля: `0.t1` — это UI Bank 1,
-`1.t1` — Bank 2, и так далее.
+## How the length is calculated
 
-- `L` — длина петли трека в тактах: `steps × division / 384` (если `Length`
-  конечный — берётся он).
-- `C` — число cycles трека.
-- Полный набор паттерна = `max` по трекам от `C × L`.
+Bank files in a Project zip are zero-based: `0.t1` is UI Bank 1, `1.t1` is
+Bank 2, and so on.
+
+- `L` — track loop length in bars: `steps × division / 384`; if `Length` is
+  finite, that value is used instead.
+- `C` — number of cycles on the track.
+- A full cycle set for the pattern is `max(C × L)` across its tracks, because
+  tracks play in parallel.
 - `bars = sets × max(C × L)`.
 
-Пример: 4 cycles × 1 такт = 4 такта/набор; 12 наборов = 48 тактов.
-Если у трека петля 2 такта, 4 cycles × 2 = 8 тактов/набор; 12 наборов = 96 тактов.
+Examples:
 
-## Ограничения
+- 4 cycles × 1 bar = 4 bars per set → 48 bars for 12 sets.
+- 4 cycles × 2 bars = 8 bars per set → 96 bars for 12 sets.
 
-- Это запись исполнения, а не дамп параметров. Probability/voicing/harmony/random
-  сохраняются как сыгранный результат, а не как настройки T-1.
-- MIDI-канал ≠ трек T-1: несколько треков могут делить канал, один трек может
-  идти в несколько каналов. Для восстановления routing берите его из дампа.
-- CV/Gate-выходы в MIDI не попадают.
-- Аудио-превью пока нет; MIDI сам по себе не звучит.
-- Предполагается 4/4 и PC-смена на границе такта (проверено на 2.1.5).
-- Если паттерн имеет нестандартный Quantize, смена может встать не на ту границу;
-  это будет видно по маркерам/нотам.
+## Limitations
 
-## Безопасность
+- This is a performance capture, not a parameter dump. Probability, voicing,
+  harmony, style, and random modulation are preserved as performed, not as
+  T-1 settings.
+- MIDI channel is not the same as a T-1 track. Several tracks may share a
+  channel, and one track may be routed to several channels. Use the native
+  backup for routing information.
+- CV and Gate outputs are not captured in MIDI.
+- MIDI contains no audio. Use a DAW or soft synth to listen; audio previews are
+  not generated.
+- 4/4 is assumed. Program Change input changes the pattern immediately; the
+  host sends it one clock tick before the segment boundary (verified on
+  firmware 2.1.5). A non-standard Quantize setting may shift the change away
+  from that boundary; markers and notes show it.
+- The source `project.zip` is included for restoring to the T-1. Playing the
+  per-pattern MIDI files does not require the T-1.
 
-Инструмент не делает SysEx, не заливает прошивку, не вызывает restore/erase.
-Только MIDI Clock, Start/Stop, Program Change и приём MIDI. Банки и настройки
-T-1 не изменяются.
+## Safety
+
+The tool does not send SysEx, update firmware, restore backups, or erase banks.
+It only sends MIDI Clock, Start/Stop, and Program Change, and receives MIDI.
+Banks and settings on the T-1 are not modified.
 
 ## Credits
 
-Формат `.t1` — по обратной разработке
+The `.t1` format knowledge comes from
 [pizboese/t1-backup-file-format](https://github.com/pizboese/t1-backup-file-format)
-(MIT). См. `THIRD_PARTY_NOTICES.md`.
+(MIT). See `THIRD_PARTY_NOTICES.md`.
