@@ -223,7 +223,17 @@ def _save_json(path: Path, data: dict[str, Any]) -> None:
 def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = 'T-1', force: bool = False) -> dict[str, Any]:
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
+    log_f = (out / 'run.log').open('w', encoding='utf-8')
+
+    def log(msg: str) -> None:
+        line = f"{datetime.now().isoformat(timespec='seconds')} {msg}"
+        print(line, flush=True)
+        log_f.write(line + '\n')
+        log_f.flush()
+
     if not plan.patterns:
+        log('ERROR: plan has no patterns')
+        log_f.close()
         raise RuntimeError('plan has no patterns')
     critical = []
     if plan.settings.get('usb/in/program-change') != 1:
@@ -233,11 +243,17 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
     if plan.settings.get('usb/in/start-stop') != 1:
         critical.append('USB MIDI Start/Stop In is off')
     if critical and not force:
-        raise RuntimeError('; '.join(critical) + ' (use --force to override)')
+        msg = '; '.join(critical) + ' (use --force to override)'
+        log(f"ERROR: {msg}")
+        log_f.close()
+        raise RuntimeError(msg)
 
     in_id, out_id = winmidi.find(port_name)
     if in_id is None or out_id is None:
-        raise RuntimeError(f'MIDI port {port_name!r} not found')
+        msg = f'MIDI port {port_name!r} not found'
+        log(f"ERROR: {msg}")
+        log_f.close()
+        raise RuntimeError(msg)
     mi = winmidi.MidiIn(in_id)
     mo = winmidi.MidiOut(out_id)
     safe = SafeOut(mo)
@@ -270,6 +286,7 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
     wt = threading.Thread(target=writer, daemon=True)
     mi.start()
     wt.start()
+    log(f"start: {len(plan.patterns)} patterns, {plan.total_minutes:.1f} min, project={plan.project}")
     clock = None
     segments: list[dict[str, Any]] = []
     pattern_files: list[Path] = []
@@ -287,6 +304,8 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
             start_tick = cursor
             end_tick = start_tick + bars * CLOCKS_PER_BAR
             start_t = prev_end_t
+            log(f"[{idx+1:02d}/{len(plan.patterns):02d}] start B{p.bank:02d} P{p.pattern:02d} "
+                f"{p.bpm}bpm {bars} bars")
             clock.set_bpm(p.bpm or 120)
             if idx + 1 < len(plan.patterns):
                 # PC input changes T-1 immediately (hardware-verified), so send it
@@ -312,12 +331,16 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
             })
             snap = [(t, st, d1, d2) for (t, st, d1, d2, _p2) in mi.snapshot()]
             pattern_files.extend(write_pattern_files(out, [seg], snap))
-            print(f"[{idx+1:02d}/{len(plan.patterns):02d}] B{p.bank:02d} P{p.pattern:02d} "
-                  f"{p.bpm}bpm {bars} bars", flush=True)
+            log(f"[{idx+1:02d}/{len(plan.patterns):02d}] done B{p.bank:02d} P{p.pattern:02d} "
+                f"({len(pattern_files)} files)")
             prev_end_t = end_t
             cursor = end_tick
         safe.send(0xFC)
         time.sleep(0.35)
+    except Exception as e:
+        log(f"ERROR: {e}")
+        log_f.close()
+        raise
     finally:
         if clock is not None:
             clock.stop()
@@ -347,6 +370,7 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
         'pattern_files': [str(p) for p in pattern_files],
         'events': len(events),
     }
+    log(f"complete: {len(pattern_files)} pattern files, {total_seconds/60:.1f} min")
     readme = (
         "Torso T-1 session archive\n"
         f"project: {plan.project}\n"
@@ -356,6 +380,7 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
         "plan: plan.json\nprogress: progress.json\nraw: raw.jsonl\n"
     )
     (out / 'README.txt').write_text(readme, encoding='utf-8')
+    log_f.close()
     return session
 
 

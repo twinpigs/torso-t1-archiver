@@ -39,6 +39,9 @@ def main(argv=None) -> int:
     d.add_argument("project", nargs="?", help="project zip (default: project.zip)")
     d.add_argument("--sets", type=int, default=12)
 
+    s = sub.add_parser("status", help="show progress of a running or finished session")
+    s.add_argument("dir", nargs="?", help="session folder (default: newest archives/* with progress.json)")
+
     args = ap.parse_args(argv)
     if args.cmd == "plan":
         plan = build_plan(args.project, sets=args.sets, include_empty=args.include_empty, limit=args.limit)
@@ -93,5 +96,22 @@ def main(argv=None) -> int:
                 print("  !", w)
         else:
             print("settings   : OK")
+        return 0
+
+    if args.cmd == "status":
+        from .status import session_status
+        st = session_status(args.dir)
+        print(f"session   : {st['dir']}")
+        print(f"patterns  : {st['done']}/{st['total']} done")
+        print(f"completed : {st['done_seconds']/60:.1f}/{st['total_seconds']/60:.1f} min")
+        if st['current']:
+            c = st['current']
+            left = st['current_left']/60
+            print(f"current   : Bank {c['bank']:02d} Pattern {c['pattern']:02d} "
+                  f"{c['bpm']} BPM {c['bars']} bars, ~{left:.1f} min left")
+        else:
+            print("current   : complete")
+        print(f"remaining : ~{st['remaining']/60:.1f} min")
+        print(f"raw       : {st['raw_bytes']/1024/1024:.1f} MB")
         return 0
     return 2

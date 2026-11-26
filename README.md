@@ -21,7 +21,7 @@ all cycle sets included, ready to load into Ableton or any other DAW.
    `BANKxx_PATTyy.json` sidecar. The file is written as soon as that pattern
    finishes, so the session folder fills up during the take.
 6. Copies the source project backup into the session folder and writes
-   `plan.json`, `raw.jsonl`, `progress.json`, and `README.txt`.
+   `plan.json`, `raw.jsonl`, `progress.json`, `run.log`, and `README.txt`.
 7. Rebuilds the per-pattern MIDI files from `raw.jsonl` + `progress.json` after
    an interrupted session, or to regenerate them:
    `t1archiver convert archives/2026-01-01_00-00-00`.
@@ -74,6 +74,9 @@ t1archiver run project.zip --sets 12
 # short test: first 2 patterns, one cycle set each
 t1archiver run project.zip --sets 1 --limit 2 --out test_run
 
+# inspect a running or finished session
+t1archiver status archives/2026-01-01_00-00-00
+
 # rebuild per-pattern MIDI files from raw.jsonl + progress.json
 t1archiver convert archives/2026-01-01_00-00-00
 ```
@@ -81,6 +84,7 @@ t1archiver convert archives/2026-01-01_00-00-00
 If `project` is omitted, `project.zip` in the current directory is used. The
 MIDI port is found by the substring `T-1`; use `--port` to override. Other
 useful flags: `--out`, `--limit`, `--include-empty`, `--force`.
+`t1archiver status` without a folder uses the newest session under `archives/`.
 
 ## Output
 
@@ -98,12 +102,15 @@ All files live in one session folder, with no subdirectories.
 - `plan.json` — the input plan used for this session.
 - `raw.jsonl` — raw MIDI events; the source for `convert`. Updated live.
 - `progress.json` — recorded segments; updated after every pattern.
+- `run.log` — timestamped start/end lines for every pattern; useful for
+  tailing a running session.
 - `README.txt` — short archive notes.
 
 There is no combined MIDI file. Each pattern is a separate file. During the
-session, `.mid` files appear one by one; the native backup copy appears at the
-end. If the session is interrupted, `t1archiver convert` rebuilds the `.mid`
-files from `raw.jsonl` + `progress.json`.
+session, `.mid` files appear one by one, `run.log` updates live, and the native
+backup copy appears at the end. `t1archiver status` prints the same progress
+from `progress.json`. If the session is interrupted, `t1archiver convert`
+rebuilds the `.mid` files from `raw.jsonl` + `progress.json`.
 
 ## How the length is calculated
 
