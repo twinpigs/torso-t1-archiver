@@ -18,14 +18,17 @@ all cycle sets included, ready to load into Ableton or any other DAW.
    segment boundaries, Start/Stop.
 5. Writes one `BANKxx_PATTyy.mid` per pattern — Type 1, 96 PPQN, all `--sets`
    full cycle sets, own tempo, own MIDI channels — plus a small
-   `BANKxx_PATTyy.json` sidecar.
+   `BANKxx_PATTyy.json` sidecar. The file is written as soon as that pattern
+   finishes, so the session folder fills up during the take.
 6. Copies the source project backup into the session folder and writes
-   `session.json`, `plan.json`, `raw.jsonl`, `progress.json`, and `README.txt`.
-7. Rebuilds the per-pattern MIDI files from the raw log after an interrupted
-   session: `t1archiver convert <dir>`.
+   `plan.json`, `raw.jsonl`, `progress.json`, and `README.txt`; `session.json`
+   is written after the last pattern.
+7. Rebuilds the per-pattern MIDI files from `raw.jsonl` + `progress.json` after
+   an interrupted session, or to regenerate them:
+   `t1archiver convert <dir>`.
 
-Recording is continuous. Patterns are exported after the take; the T-1 is not
-restarted between patterns.
+Recording is continuous. Each pattern is exported as soon as it finishes; the
+T-1 is not restarted between patterns.
 
 ## Requirements
 
@@ -72,7 +75,7 @@ t1archiver run project.zip --sets 12
 # short test: first 2 patterns, one cycle set each
 t1archiver run project.zip --sets 1 --limit 2 --out test_run
 
-# rebuild per-pattern MIDI files after an interrupted session
+# rebuild per-pattern MIDI files from raw.jsonl + progress.json
 t1archiver convert archives/<session>
 ```
 
@@ -86,19 +89,24 @@ All files live in one session folder, with no subdirectories.
 
 - `BANKxx_PATTyy.mid` — **the main result**: one pattern, `--sets` full cycle
   sets (12 by default), its own tempo, its own MIDI channels. The file contains
-  `set NN/12` markers so each pass can be found.
+  `set NN/12` markers so each pass can be found. It is written as soon as that
+  pattern finishes.
 - `BANKxx_PATTyy.json` — bank, pattern, BPM, bars, sets, channels, cycle
   metadata.
 - `project.zip` — a copy of the source Project backup for restore and
-  traceability. It is not needed for playback.
+  traceability. It is not needed for playback. Written at the end of the take
+  (or by `convert`).
 - `session.json` — plan, recorded segments, BPM, cycles, lengths, channels,
-  counters, and the `pattern_files` list.
+  counters, and the `pattern_files` list. Written after the last pattern.
 - `plan.json` — the exact plan used for this session.
-- `raw.jsonl` — raw MIDI events; the source for `convert`.
+- `raw.jsonl` — raw MIDI events; the source for `convert`. Updated live.
 - `progress.json` — recorded segments; updated after every pattern.
 - `README.txt` — short archive notes.
 
-There is no combined MIDI file. Each pattern is a separate file.
+There is no combined MIDI file. Each pattern is a separate file. During the
+session, `.mid` files appear one by one; `session.json` and the native backup
+copy appear at the end. If the session is interrupted, `t1archiver convert`
+rebuilds the `.mid` files from `raw.jsonl` + `progress.json`.
 
 ## How the length is calculated
 
