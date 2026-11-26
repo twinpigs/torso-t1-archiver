@@ -272,6 +272,7 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
     wt.start()
     clock = None
     segments: list[dict[str, Any]] = []
+    pattern_files: list[Path] = []
     try:
         first = plan.patterns[0]
         safe.send(0xC0 | (first.pc_channel - 1), first.pc, 0)
@@ -309,6 +310,8 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
                 'project': plan.project, 'sets': plan.sets, 'segments': segments,
                 'total_planned': len(plan.patterns), 'done': len(segments),
             })
+            snap = [(t, st, d1, d2) for (t, st, d1, d2, _p2) in mi.snapshot()]
+            pattern_files.extend(write_pattern_files(out, [seg], snap))
             print(f"[{idx+1:02d}/{len(plan.patterns):02d}] B{p.bank:02d} P{p.pattern:02d} "
                   f"{p.bpm}bpm {bars} bars", flush=True)
             prev_end_t = end_t
@@ -326,7 +329,6 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
 
     events = [(t, st, d1, d2) for (t, st, d1, d2, _p2) in mi.snapshot()]
     total_seconds = sum(s['bars'] * 4 * 60.0 / s['bpm'] for s in segments)
-    pattern_files = write_pattern_files(out, segments, events)
     source = Path(plan.project)
     source_dest = out / "project.zip"
     if source.exists() and source.resolve() != source_dest.resolve():
