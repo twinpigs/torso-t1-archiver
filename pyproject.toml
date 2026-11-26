@@ -1,13 +1,34 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "t1archiver"
-version = "0.1.0"
+version = "0.1.1"
 description = "Torso T-1 performance archiver: project backup -> per-pattern MIDI files"
+readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "twinpigs" }]
+keywords = ["torso", "t1", "midi", "sequencer", "archiver"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+]
 dependencies = ["mido>=1.3"]
+
+[project.optional-dependencies]
+dev = ["build>=1.2", "twine>=5"]
+
+[project.urls]
+Homepage = "https://github.com/twinpigs/torso-t1-archiver"
+Repository = "https://github.com/twinpigs/torso-t1-archiver"
+Issues = "https://github.com/twinpigs/torso-t1-archiver/issues"
 
 [project.scripts]
 t1archiver = "t1archiver.cli:main"

@@ -147,6 +147,13 @@ Examples:
 - The source `project.zip` is included for restoring to the T-1. Playing the
   per-pattern MIDI files does not require the T-1.
 
+## Disclaimer
+
+This is an unofficial project, not affiliated with or endorsed by Torso
+Electronics. Use it at your own risk. Back up the T-1 project before restoring
+or wiping the device. The software is provided "as is", without warranty; see
+the MIT License.
+
 ## Safety
 
 The tool does not send SysEx, update firmware, restore backups, or erase banks.
@@ -158,3 +165,8 @@ Banks and settings on the T-1 are not modified.
 The `.t1` format knowledge comes from
 [pizboese/t1-backup-file-format](https://github.com/pizboese/t1-backup-file-format)
 (MIT). See `THIRD_PARTY_NOTICES.md`.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Third-party notices are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
