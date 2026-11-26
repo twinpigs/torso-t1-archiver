@@ -25,7 +25,7 @@ all cycle sets included, ready to load into Ableton or any other DAW.
    is written after the last pattern.
 7. Rebuilds the per-pattern MIDI files from `raw.jsonl` + `progress.json` after
    an interrupted session, or to regenerate them:
-   `t1archiver convert <dir>`.
+   `t1archiver convert archives/2026-01-01_00-00-00`.
 
 Recording is continuous. Each pattern is exported as soon as it finishes; the
 T-1 is not restarted between patterns.
@@ -76,7 +76,7 @@ t1archiver run project.zip --sets 12
 t1archiver run project.zip --sets 1 --limit 2 --out test_run
 
 # rebuild per-pattern MIDI files from raw.jsonl + progress.json
-t1archiver convert archives/<session>
+t1archiver convert archives/2026-01-01_00-00-00
 ```
 
 If `project` is omitted, `project.zip` in the current directory is used. The
