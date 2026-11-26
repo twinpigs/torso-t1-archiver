@@ -7,6 +7,20 @@ MIDI file, with that pattern's own tempo and MIDI channels.
 The result is a folder of flat `BANKxx_PATTyy.mid` files: one file per pattern,
 all cycle sets included, ready to load into Ableton or any other DAW.
 
+## Install
+
+```bash
+pip install t1archiver
+```
+
+From source:
+
+```bash
+python -m pip install -e .
+```
+
+PyPI: https://pypi.org/project/t1archiver/
+
 ## What it does
 
 1. Reads `project.zip` from T-1 Config (Project → Save).
@@ -42,10 +56,6 @@ T-1 is not restarted between patterns.
 - The Project backup also contains `Settings.json`. If MIDI settings were
   changed after saving, make a new Project backup; otherwise `doctor`/`run` see
   the old settings.
-
-```bash
-python -m pip install -e .
-```
 
 ## T-1 settings (host-master)
 
