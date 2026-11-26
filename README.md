@@ -127,6 +127,12 @@ rebuilds the `.mid` files from `raw.jsonl` + `progress.json`.
 Bank files in a Project zip are zero-based: `0.t1` is UI Bank 1, `1.t1` is
 Bank 2, and so on.
 
+The bar grid is 4/4: four beats = 384 ticks at 96 PPQN, and the MIDI clock uses
+96 clocks per bar. The T-1 Length/Quantize bar is treated as 4/4. If a pattern
+does not fill a whole number of 4/4 bars, `run` rounds the segment to the
+nearest whole bar; notes are still captured, but pass and marker boundaries may
+not match the intended meter.
+
 - `L` — track loop length in bars: `steps × division / 384`; if `Length` is
   finite, that value is used instead.
 - `C` — number of cycles on the track.
@@ -156,7 +162,6 @@ Examples:
 
 ## Assumptions
 
-- 4/4 time; a bar is four beats.
 - Program Change selects a pattern immediately. The plan schedules changes at
   segment boundaries (verified on firmware 2.1.5).
 - The T-1 is configured as a MIDI follower: USB In clock, start/stop, and
