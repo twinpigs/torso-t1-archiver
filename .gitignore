@@ -1,0 +1,45 @@
+# Python / build
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# T-1 inputs and archive outputs (personal music/backups)
+*.zip
+!tests/fixtures/*.zip
+*.t1
+*.t1-backup
+archives/
+test_run*/
+test_flat/
+.scratch/
+stage1.*
+plan.json
+session.json
+progress.json
+raw.jsonl
+BANK*_PATT*.json
+
+# Audio / MIDI / DAW files
+*.mid
+*.midi
+*.wav
+*.mp3
+*.flac
+*.aiff
+*.ogg
+*.als
+*.als*
+*.flp
+*.logicx
+
+# Docs / manuals
+*.pdf
+t1_manual.txt
+
+# Logs
+*.log
