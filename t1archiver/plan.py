@@ -20,7 +20,9 @@ from . import t1format
 
 BANK_RE = re.compile(r"^(?:\./)?(\d+)\.t1$")
 PPQN = 96
-TICKS_PER_BAR = PPQN * 4
+# T-1 Length is a device loop-length parameter in its internal 4-beat units.
+# It is only used when Length is finite; the tool assumes no musical meter.
+DEVICE_LENGTH_TICKS = PPQN * 4
 
 
 def find_project(path: str | os.PathLike | None = None) -> Path:
@@ -73,13 +75,13 @@ def _bank_entries(z: zipfile.ZipFile) -> list[tuple[int, str]]:
     return sorted(out)
 
 
-def _track_loop_bars(t: dict[str, Any]) -> float:
+def _track_loop_ticks(t: dict[str, Any]) -> int:
     lb = t.get("length_bars")
     if lb is not None:
-        return float(lb)
+        return int(round(float(lb) * DEVICE_LENGTH_TICKS))
     steps = t.get("steps") or 16
     div = t.get("division_ticks") or 24
-    return (steps * div) / TICKS_PER_BAR
+    return int(steps * div)
 
 
 def _warnings(settings: dict[str, Any]) -> list[str]:
@@ -108,9 +110,9 @@ class PatternPlan:
     bpm: int | None
     tracks: int
     max_cycles: int
-    max_loop_bars: float
-    cycle_set_bars: float
-    bars: float
+    max_loop_ticks: int
+    cycle_set_ticks: int
+    total_ticks: int
     seconds: float | None
     pulses: int
     channels: list[int]
@@ -127,7 +129,7 @@ class SessionPlan:
     settings: dict[str, Any]
     warnings: list[str]
     patterns: list[PatternPlan] = field(default_factory=list)
-    total_bars: float = 0.0
+    total_ticks: int = 0
     total_seconds: float = 0.0
 
     @property
@@ -175,12 +177,12 @@ def build_plan(
                     continue
                 for pi, pat in enumerate(bank["patterns"], 1):
                     cycles = [max(1, int(t.get("cycles") or 1)) for t in pat]
-                    loops = [_track_loop_bars(t) for t in pat]
+                    loops = [_track_loop_ticks(t) for t in pat]
                     max_cycles = max(cycles) if cycles else 0
-                    max_loop = max(loops) if loops else 0.0
-                    cycle_set = max((c * l for c, l in zip(cycles, loops)), default=0.0)
-                    bars = sets * cycle_set
-                    seconds = (bars * 4 * 60.0 / bpm) if bpm else None
+                    max_loop = max(loops) if loops else 0
+                    cycle_set = max((c * l for c, l in zip(cycles, loops)), default=0)
+                    total_ticks = sets * cycle_set
+                    seconds = (total_ticks / PPQN * 60.0 / bpm) if bpm else None
                     pulses = sum(len(t.get("active_steps") or []) for t in pat)
                     channels = sorted({ch for t in pat for ch in (t.get("midi_channels") or [])})
                     empty = pulses == 0
@@ -190,8 +192,8 @@ def build_plan(
                     pc_ch = 1 if ui_bank <= 8 else 2
                     patterns.append(PatternPlan(
                         bank=ui_bank, pattern=pi, bpm=bpm, tracks=len(pat),
-                        max_cycles=max_cycles, max_loop_bars=max_loop,
-                        cycle_set_bars=cycle_set, bars=bars, seconds=seconds,
+                        max_cycles=max_cycles, max_loop_ticks=max_loop,
+                        cycle_set_ticks=cycle_set, total_ticks=total_ticks, seconds=seconds,
                         pulses=pulses, channels=channels, empty=empty,
                         pc=pc, pc_channel=pc_ch,
                     ))
@@ -206,7 +208,7 @@ def build_plan(
         settings={k: v for k, v in settings.items() if any(x in k for x in ("midi", "usb", "trs", "clock", "link", "autosave"))},
         warnings=warnings, patterns=patterns,
     )
-    p.total_bars = sum(x.bars for x in p.patterns)
+    p.total_ticks = sum(x.total_ticks for x in p.patterns)
     p.total_seconds = sum(x.seconds or 0.0 for x in p.patterns)
     return p
 
@@ -215,16 +217,16 @@ def print_table(plan: SessionPlan) -> None:
     print(f"project : {plan.project}")
     print(f"sets    : {plan.sets}")
     print(f"patterns: {len(plan.patterns)}")
-    print(f"total   : {plan.total_minutes:.1f} min ({plan.total_bars:.0f} bars)")
+    print(f"total   : {plan.total_minutes:.1f} min ({plan.total_ticks} ticks)")
     if plan.warnings:
         print("warnings:")
         for w in plan.warnings:
             print("  !", w)
     print()
-    print(f"{'bank':>4} {'pat':>3} {'bpm':>4} {'trk':>3} {'cyc':>3} {'loop':>5} {'bars':>6} {'min':>5} {'pul':>4} channels")
+    print(f"{'bank':>4} {'pat':>3} {'bpm':>4} {'trk':>3} {'cyc':>3} {'loop_t':>7} {'total_t':>8} {'min':>5} {'pul':>4} channels")
     for x in plan.patterns:
         print(f"{x.bank:4d} {x.pattern:3d} {str(x.bpm):>4} {x.tracks:3d} {x.max_cycles:3d} "
-              f"{x.max_loop_bars:5.1f} {x.bars:6.0f} {(x.seconds or 0)/60:5.1f} {x.pulses:4d} "
+              f"{x.max_loop_ticks:7d} {x.total_ticks:8d} {(x.seconds or 0)/60:5.1f} {x.pulses:4d} "
               f"{','.join(map(str, x.channels))}")
 
 

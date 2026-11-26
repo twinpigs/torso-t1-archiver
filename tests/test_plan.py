@@ -6,7 +6,7 @@ from pathlib import Path
 import mido
 
 from t1archiver.plan import build_plan
-from t1archiver.session import BAR, build_pattern_smf, write_pattern_files
+from t1archiver.session import build_pattern_smf, write_pattern_files
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "project.zip"
@@ -23,13 +23,15 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(b2p1.bpm, 92)
         self.assertEqual(b2p1.max_cycles, 4)
         self.assertEqual(b2p1.channels, [9])
-        self.assertEqual(b2p1.bars, 48)
+        self.assertEqual(b2p1.max_loop_ticks, 384)
+        self.assertEqual(b2p1.cycle_set_ticks, 1536)
+        self.assertEqual(b2p1.total_ticks, 18432)
 
 
 class SmfTests(unittest.TestCase):
     def test_pattern_file_contains_all_sets_and_own_tempo(self):
-        seg = dict(bank=1, pattern=1, bpm=120, bars=48, cycle_set_bars=4, sets=12,
-                   start_t=0.0, end_t=96.0, channels=[10], pulses=5)
+        seg = dict(bank=1, pattern=1, bpm=120, total_ticks=18432, cycle_set_ticks=1536,
+                   sets=12, start_t=0.0, end_t=96.0, channels=[10], pulses=5)
         events = [
             (0.1, 0x99, 60, 100),
             (0.2, 0x89, 60, 0),
@@ -54,7 +56,7 @@ class SmfTests(unittest.TestCase):
                     tempo = m.tempo
             self.assertEqual(tempo, mido.bpm2tempo(120))
             self.assertEqual(len([x for x in markers if "set " in x[1]]), 12)
-            self.assertIn((48 * BAR, "END"), markers)
+            self.assertIn((18432, "END"), markers)
             # a hanging note must be closed by the end of the file
             ch = mf.tracks[1]
             t = 0
@@ -69,8 +71,8 @@ class SmfTests(unittest.TestCase):
             self.assertEqual(offs, 2)
 
     def test_pattern_paths_name_bank_and_pattern(self):
-        seg = dict(bank=6, pattern=15, bpm=120, bars=96, cycle_set_bars=8, sets=12,
-                   start_t=0.0, end_t=192.0, channels=[4, 7, 9], pulses=12)
+        seg = dict(bank=6, pattern=15, bpm=120, total_ticks=36864, cycle_set_ticks=3072,
+                   sets=12, start_t=0.0, end_t=192.0, channels=[4, 7, 9], pulses=12)
         events = [(0.1, 0x90, 60, 100), (0.2, 0x80, 60, 0)]
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
 import shutil
@@ -19,8 +20,20 @@ from . import winmidi
 from .plan import SessionPlan, PatternPlan
 
 TPB = 96
-BAR = TPB * 4
-CLOCKS_PER_BAR = 24 * 4
+SMF_TICKS_PER_CLOCK = 4  # 96 PPQN SMF ticks / 24 PPQN MIDI clock
+
+
+def _seg_total_ticks(seg: dict[str, Any]) -> int:
+    if 'total_ticks' in seg:
+        return int(seg['total_ticks'])
+    # legacy 0.1.x sessions stored bars; 4 beats per bar was their unit
+    return int(round(seg['bars'] * 4 * TPB))
+
+
+def _seg_cycle_ticks(seg: dict[str, Any]) -> int:
+    if 'cycle_set_ticks' in seg:
+        return int(seg['cycle_set_ticks'])
+    return int(round(seg['cycle_set_bars'] * 4 * TPB))
 
 
 class SafeOut:
@@ -81,14 +94,13 @@ class Clock(threading.Thread):
             if next_t < t:
                 next_t = t + interval
 
-    def wait(self, tick: int) -> float:
-        """Wait until tick number `tick` has been sent and return its host time."""
-        if tick < 0:
-            tick = 0
+    def wait(self, tick: float) -> float:
+        """Wait until the clock reaches `tick` and return the nearest host time."""
+        n = math.ceil(max(0.0, float(tick)))
         while True:
             with self._lock:
-                if len(self.tick_times) > tick:
-                    return self.tick_times[tick]
+                if len(self.tick_times) > n:
+                    return self.tick_times[n]
             if self.stop_evt.is_set():
                 with self._lock:
                     return self.tick_times[-1] if self.tick_times else time.perf_counter()
@@ -154,12 +166,11 @@ def build_pattern_smf(seg: dict[str, Any], events: list[tuple[float, int, int, i
     boundary are closed at the segment end, so a pattern file never hangs.
     """
     bpm = seg['bpm']
-    bars = int(seg['bars'])
     sets = int(seg['sets'])
-    cycle_set = float(seg['cycle_set_bars'])
+    total_tick = _seg_total_ticks(seg)
+    cycle_set_ticks = _seg_cycle_ticks(seg)
     start_t = seg['start_t']
     end_t = seg['end_t']
-    total_tick = bars * BAR
 
     by_ch: dict[int, list[tuple[int, int, Message]]] = defaultdict(list)
     active: dict[tuple[int, int], int] = {}
@@ -199,12 +210,11 @@ def build_pattern_smf(seg: dict[str, Any], events: list[tuple[float, int, int, i
     mf.tracks.append(cond)
     cond.append(MetaMessage('track_name', name=f"B{seg['bank']:02d} P{seg['pattern']:02d}", time=0))
     cond.append(MetaMessage('set_tempo', tempo=mido.bpm2tempo(bpm), time=0))
-    cond.append(MetaMessage('time_signature', numerator=4, denominator=4, time=0))
     meta: list[tuple[int, int, Any]] = [
-        (0, 0, MetaMessage('marker', text=f"B{seg['bank']:02d} P{seg['pattern']:02d} {bpm}bpm {bars}bars", time=0))
+        (0, 0, MetaMessage('marker', text=f"B{seg['bank']:02d} P{seg['pattern']:02d} {bpm}bpm {total_tick} ticks", time=0))
     ]
     for s in range(sets):
-        tick = int(round(s * cycle_set * BAR))
+        tick = int(round(s * cycle_set_ticks))
         meta.append((tick, 1, MetaMessage(
             'marker', text=f"B{seg['bank']:02d} P{seg['pattern']:02d} set {s+1:02d}/{sets}", time=0)))
     meta.append((total_tick, 2, MetaMessage('marker', text='END', time=0)))
@@ -232,7 +242,7 @@ def build_pattern_smf(seg: dict[str, Any], events: list[tuple[float, int, int, i
     _replace_with_retry(tmp, out_path)
     return {
         'tick': total_tick,
-        'seconds': bars * 4 * 60.0 / bpm,
+        'seconds': total_tick / TPB * 60.0 / bpm,
         'channels': sorted(channels),
         'notes': notes,
         'cc': cc,
@@ -247,8 +257,8 @@ def write_pattern_files(out: Path, segments: list[dict[str, Any]], events: list[
         res = build_pattern_smf(seg, events, midi)
         meta = {
             'bank': seg['bank'], 'pattern': seg['pattern'], 'bpm': seg['bpm'],
-            'bars': seg['bars'], 'sets': seg['sets'], 'cycle_set_bars': seg['cycle_set_bars'],
-            'max_cycles': seg.get('max_cycles'), 'max_loop_bars': seg.get('max_loop_bars'),
+            'total_ticks': _seg_total_ticks(seg), 'sets': seg['sets'], 'cycle_set_ticks': _seg_cycle_ticks(seg),
+            'max_cycles': seg.get('max_cycles'), 'max_loop_ticks': seg.get('max_loop_ticks'),
             'channels': res['channels'], 'notes': res['notes'], 'cc': res['cc'],
             'pulses': seg.get('pulses'),
             'pc': seg.get('pc'), 'pc_channel': seg.get('pc_channel'),
@@ -342,30 +352,33 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
         safe.send(0xFA)
         clock = Clock(safe, first.bpm or 120)
         clock.start()
-        cursor = 0
+        cursor_ticks = 0
         prev_end_t = clock.wait(0)
         for idx, p in enumerate(plan.patterns):
-            bars = max(1, int(round(p.bars)))
-            start_tick = cursor
-            end_tick = start_tick + bars * CLOCKS_PER_BAR
+            total_ticks = int(p.total_ticks)
+            start_tick = cursor_ticks
+            end_tick = start_tick + total_ticks
+            start_clock = start_tick / SMF_TICKS_PER_CLOCK
+            end_clock = end_tick / SMF_TICKS_PER_CLOCK
             start_t = prev_end_t
             log(f"[{idx+1:02d}/{len(plan.patterns):02d}] start B{p.bank:02d} P{p.pattern:02d} "
-                f"{p.bpm}bpm {bars} bars")
+                f"{p.bpm}bpm {total_ticks} ticks")
             clock.set_bpm(p.bpm or 120)
             if idx + 1 < len(plan.patterns):
-                # PC input changes T-1 immediately (hardware-verified), so send it
-                # one clock tick before the segment boundary, not one bar early.
-                pc_tick = max(start_tick, end_tick - 1)
-                clock.wait(pc_tick)
+                # PC changes T-1 immediately; send it one clock before the boundary.
+                pc_clock = max(start_clock, end_clock - 1)
+                clock.wait(pc_clock)
                 nxt = plan.patterns[idx + 1]
                 safe.send(0xC0 | (nxt.pc_channel - 1), nxt.pc, 0)
-            end_t = clock.wait(end_tick)
+            end_t = clock.wait(end_clock)
             seg = {
-                'bank': p.bank, 'pattern': p.pattern, 'bpm': p.bpm, 'bars': bars,
-                'cycle_set_bars': p.cycle_set_bars, 'sets': plan.sets,
-                'max_cycles': p.max_cycles, 'max_loop_bars': p.max_loop_bars,
+                'bank': p.bank, 'pattern': p.pattern, 'bpm': p.bpm,
+                'total_ticks': total_ticks, 'cycle_set_ticks': p.cycle_set_ticks,
+                'sets': plan.sets,
+                'max_cycles': p.max_cycles, 'max_loop_ticks': p.max_loop_ticks,
                 'pc': p.pc, 'pc_channel': p.pc_channel,
                 'start_tick': start_tick, 'end_tick': end_tick,
+                'start_clock': start_clock, 'end_clock': end_clock,
                 'start_t': start_t, 'end_t': end_t,
                 'channels': p.channels, 'pulses': p.pulses,
             }
@@ -379,7 +392,7 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
             log(f"[{idx+1:02d}/{len(plan.patterns):02d}] done B{p.bank:02d} P{p.pattern:02d} "
                 f"({len(pattern_files)} files)")
             prev_end_t = end_t
-            cursor = end_tick
+            cursor_ticks = end_tick
         safe.send(0xFC)
         time.sleep(0.35)
     except Exception as e:
@@ -396,7 +409,7 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
         mo.close()
 
     events = [(t, st, d1, d2) for (t, st, d1, d2, _p2) in mi.snapshot()]
-    total_seconds = sum(s['bars'] * 4 * 60.0 / s['bpm'] for s in segments)
+    total_seconds = sum(_seg_total_ticks(s) / TPB * 60.0 / s['bpm'] for s in segments)
     source = Path(plan.project)
     source_dest = out / "project.zip"
     if source.exists() and source.resolve() != source_dest.resolve():
@@ -409,7 +422,7 @@ def run_session(plan: SessionPlan, outdir: str | os.PathLike, port_name: str = '
         'settings': plan.settings, 'warnings': plan.warnings,
         'patterns': [p.__dict__ for p in plan.patterns],
         'segments': segments,
-        'total_bars': sum(s['bars'] for s in segments),
+        'total_ticks': sum(_seg_total_ticks(s) for s in segments),
         'total_seconds': total_seconds,
         'raw': str(raw_path),
         'pattern_files': [str(p) for p in pattern_files],
@@ -444,7 +457,7 @@ def convert_session(outdir: str | os.PathLike) -> dict[str, Any]:
             continue
         e = json.loads(line)
         events.append((e['t'], e['status'], e['d1'], e['d2']))
-    total_seconds = sum(s['bars'] * 4 * 60.0 / s['bpm'] for s in segments)
+    total_seconds = sum(_seg_total_ticks(s) / TPB * 60.0 / s['bpm'] for s in segments)
     pattern_files = write_pattern_files(out, segments, events)
     plan_path = out / 'plan.json'
     plan_data = json.loads(plan_path.read_text(encoding='utf-8')) if plan_path.exists() else {}
@@ -468,7 +481,7 @@ def convert_session(outdir: str | os.PathLike) -> dict[str, Any]:
         'warnings': plan_data.get('warnings', []),
         'patterns': plan_data.get('patterns', []),
         'segments': segments,
-        'total_bars': sum(s['bars'] for s in segments),
+        'total_ticks': sum(_seg_total_ticks(s) for s in segments),
         'total_seconds': total_seconds,
         'raw': str(out / 'raw.jsonl'),
         'pattern_files': [str(p) for p in pattern_files],

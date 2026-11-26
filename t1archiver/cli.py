@@ -89,7 +89,7 @@ def main(argv=None) -> int:
         print("T-1        :", "found" if in_id is not None and out_id is not None else "NOT FOUND")
         print(f"project    : {plan.project}")
         print(f"patterns   : {len(plan.patterns)}")
-        print(f"plan       : {plan.total_minutes:.1f} min, {plan.total_bars:.0f} bars")
+        print(f"plan       : {plan.total_minutes:.1f} min, {plan.total_ticks} ticks")
         if plan.warnings:
             print("warnings:")
             for w in plan.warnings:
@@ -107,8 +107,11 @@ def main(argv=None) -> int:
         if st['current']:
             c = st['current']
             left = st['current_left']/60
+            ticks = c.get('total_ticks')
+            if ticks is None:
+                ticks = int(round(c.get('bars', 0) * 384))
             print(f"current   : Bank {c['bank']:02d} Pattern {c['pattern']:02d} "
-                  f"{c['bpm']} BPM {c['bars']} bars, ~{left:.1f} min left")
+                  f"{c['bpm']} BPM {ticks} ticks, ~{left:.1f} min left")
         else:
             print("current   : complete")
         print(f"remaining : ~{st['remaining']/60:.1f} min")

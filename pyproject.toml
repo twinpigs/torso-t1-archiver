@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "t1archiver"
-version = "0.1.2"
+version = "0.1.3"
 description = "Torso T-1 performance archiver: project backup -> per-pattern MIDI files"
 readme = "README.md"
 requires-python = ">=3.10"

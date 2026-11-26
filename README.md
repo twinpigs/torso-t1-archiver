@@ -26,7 +26,7 @@ PyPI: https://pypi.org/project/t1archiver/
 1. Reads `project.zip` from T-1 Config (Project → Save).
 2. Builds a cycle-aware plan: every non-empty pattern, its cycles, track loop
    lengths, and bank BPM.
-3. Computes how many bars to play so that every full cycle set runs `--sets`
+3. Computes how many ticks to play so that every full cycle set runs `--sets`
    times.
 4. Drives the T-1 as a follower: host-master MIDI clock, Program Change at
    segment boundaries, Start/Stop.
@@ -104,7 +104,7 @@ All files live in one session folder, with no subdirectories.
   sets (12 by default), its own tempo, its own MIDI channels. The file contains
   `set NN/12` markers so each pass can be found. It is written as soon as that
   pattern finishes.
-- `BANKxx_PATTyy.json` — bank, pattern, BPM, bars, sets, channels, cycle
+- `BANKxx_PATTyy.json` — bank, pattern, BPM, ticks, sets, channels, cycle
   metadata.
 - `project.zip` — a copy of the source Project backup for restore and
   traceability. It is not needed for playback. Written at the end of the take
@@ -127,23 +127,21 @@ rebuilds the `.mid` files from `raw.jsonl` + `progress.json`.
 Bank files in a Project zip are zero-based: `0.t1` is UI Bank 1, `1.t1` is
 Bank 2, and so on.
 
-The bar grid is 4/4: four beats = 384 ticks at 96 PPQN, and the MIDI clock uses
-96 clocks per bar. The T-1 Length/Quantize bar is treated as 4/4. If a pattern
-does not fill a whole number of 4/4 bars, `run` rounds the segment to the
-nearest whole bar; notes are still captured, but pass and marker boundaries may
-not match the intended meter.
+The T-1 has no time-signature setting; the plan is step-based.
 
-- `L` — track loop length in bars: `steps × division / 384`; if `Length` is
-  finite, that value is used instead.
+- `L` — track loop length in ticks: `steps × division_ticks`. If `Length` is
+  finite, the T-1 device loop length is used.
 - `C` — number of cycles on the track.
-- A full cycle set for the pattern is `max(C × L)` across its tracks, because
-  tracks play in parallel.
-- `bars = sets × max(C × L)`.
+- A full cycle set for the pattern is `max(C × L)` ticks across its tracks,
+  because tracks play in parallel.
+- `total_ticks = sets × max(C × L)`.
+- `seconds = total_ticks / 96 × 60 / BPM`.
 
 Examples:
 
-- 4 cycles × 1 bar = 4 bars per set → 48 bars for 12 sets.
-- 4 cycles × 2 bars = 8 bars per set → 96 bars for 12 sets.
+- 16 steps × 24 ticks = 384 ticks per loop; 4 cycles = 1536 ticks per set;
+  12 sets = 18432 ticks.
+- At 92 BPM, 18432 ticks = 125.2 seconds.
 
 ## Limitations
 
